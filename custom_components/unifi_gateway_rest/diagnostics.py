@@ -45,6 +45,7 @@ async def async_get_config_entry_diagnostics(
             "health": caps.health,
             "sysinfo": caps.sysinfo,
             "dashboard": caps.dashboard,
+            "speedtest_history": caps.speedtest_history,
             "system_log": caps.system_log,
             "console_backup": caps.console_backup,
         },
@@ -52,5 +53,6 @@ async def async_get_config_entry_diagnostics(
         "health": async_redact_data(_plain(data.health), DATA_REDACT) if data.health else None,
         "sysinfo": _plain(data.sysinfo) if data.sysinfo else None,
         "dashboard": _plain(data.dashboard) if data.dashboard else None,
+        "speedtest_history": (_plain(data.speedtest_history) if data.speedtest_history else None),
         "console_backup": _plain(data.console_backup) if data.console_backup else None,
     }

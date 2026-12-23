@@ -26,6 +26,7 @@ from .aiounifigw import (
     GwCertificateMismatch,
     GwConnectionError,
     Health,
+    SpeedtestHistory,
     SysInfo,
     SystemLogCursor,
     SystemLogEntry,
@@ -41,6 +42,10 @@ BACKUP_REFRESH_S = 600
 # The schedule shown is at most this old: past it, after failed reads, the
 # schedule is reported as unknown (its entities unavailable) until a read succeeds.
 BACKUP_STALE_S = 3 * BACKUP_REFRESH_S
+# Per-WAN speedtest history changes only when a speedtest completes. It is
+# refreshed immediately when the gateway reports a new run and on this fallback
+# cadence otherwise, so normal 30-second polls do not re-read the whole history.
+SPEEDTEST_REFRESH_S = 600
 
 
 @dataclass(slots=True)
@@ -51,6 +56,7 @@ class GwData:
     health: Health | None
     sysinfo: SysInfo | None
     dashboard: Dashboard | None = None
+    speedtest_history: SpeedtestHistory | None = None
     console_backup: ConsoleBackup | None = None
     new_log_entries: tuple[SystemLogEntry, ...] = ()
     """System-log entries first seen in this update, oldest first."""
@@ -99,6 +105,8 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
         self._log_cursor = SystemLogCursor()
         self._backup: ConsoleBackup | None = None
         self._backup_read_at: float | None = None
+        self._speedtest_history: SpeedtestHistory | None = None
+        self._speedtest_read_at: float | None = None
         self.hub_device_id: str | None = None
         """Device-registry id of the hub, set by `async_setup_entry` before the
         platforms load. Sub-devices point at it (see `entity.hub_link`)."""
@@ -129,11 +137,18 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
             wan_boot_times = {wan.id: wan.uptime_since for wan in device.wans}
             caps = self.capabilities
             start_ms, end_ms = self._log_cursor.window(int(time.time() * 1000))
+            previous: GwData | None = self.data
+            prev_ifname = previous.device.speedtest_ifname if previous else ""
             backup_due = caps.console_backup and (
                 self._backup_read_at is None
                 or time.monotonic() - self._backup_read_at >= BACKUP_REFRESH_S
             )
-            health, sysinfo, dashboard, log, identity = await asyncio.gather(
+            speedtest_due = caps.speedtest_history and (
+                self._speedtest_read_at is None
+                or device.speedtest_ifname != prev_ifname
+                or time.monotonic() - self._speedtest_read_at >= SPEEDTEST_REFRESH_S
+            )
+            health, sysinfo, dashboard, log, identity, speedtest_history = await asyncio.gather(
                 self._optional(self.client.get_health) if caps.health else _none(),
                 self._optional(self.client.get_sysinfo) if caps.sysinfo else _none(),
                 self._optional(self.client.get_dashboard) if caps.dashboard else _none(),
@@ -141,7 +156,19 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
                 if caps.system_log
                 else _none(),
                 self._optional(self.client.get_identity) if backup_due else _none(),
+                self._optional(self.client.get_speedtest_history) if speedtest_due else _none(),
             )
+            prev_last_run = (
+                previous.health.speedtest.last_run if previous and previous.health else None
+            )
+            curr_last_run = health.speedtest.last_run if health else None
+            if (
+                caps.speedtest_history
+                and not speedtest_due
+                and curr_last_run is not None
+                and curr_last_run != prev_last_run
+            ):
+                speedtest_history = await self._optional(self.client.get_speedtest_history)
         except GwAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except GwCertificateMismatch as err:
@@ -171,12 +198,15 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
             self._backup_read_at is not None
             and time.monotonic() - self._backup_read_at <= BACKUP_STALE_S
         )
-        previous: GwData | None = self.data
+        if speedtest_history is not None:
+            self._speedtest_history = speedtest_history
+            self._speedtest_read_at = time.monotonic()
         return GwData(
             device=device,
             health=health,
             sysinfo=sysinfo,
             dashboard=dashboard,
+            speedtest_history=self._speedtest_history,
             console_backup=self._backup if backup_fresh else None,
             new_log_entries=new_entries,
             boot_time=_steady(previous.boot_time if previous else None, boot_time),

@@ -26,7 +26,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
 from . import GatewayConfigEntry
-from .aiounifigw import Wan, WanQuality
+from .aiounifigw import Wan, WanQuality, WanSpeedtest
 from .coordinator import GatewayDataUpdateCoordinator, GwData
 from .entity import GatewayEntity, GatewayWanEntity, add_new_entities
 
@@ -53,6 +53,13 @@ class GatewayWanQualitySensorDescription(SensorEntityDescription):
     """Per-WAN sensor bound to the WAN's dashboard link-quality sample."""
 
     value_fn: Callable[[WanQuality], StateType]
+
+
+@dataclass(frozen=True, kw_only=True)
+class GatewayWanSpeedtestSensorDescription(SensorEntityDescription):
+    """Per-WAN sensor bound to the WAN's latest speedtest history record."""
+
+    value_fn: Callable[[WanSpeedtest], StateType | datetime]
 
 
 SENSORS: tuple[GatewaySensorDescription, ...] = (
@@ -389,6 +396,41 @@ WAN_QUALITY_SENSORS: tuple[GatewayWanQualitySensorDescription, ...] = (
     ),
 )
 
+WAN_SPEEDTEST_SENSORS: tuple[GatewayWanSpeedtestSensorDescription, ...] = (
+    GatewayWanSpeedtestSensorDescription(
+        key="speedtest_download",
+        translation_key="wan_speedtest_download",
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda st: st.download_mbps,
+    ),
+    GatewayWanSpeedtestSensorDescription(
+        key="speedtest_upload",
+        translation_key="wan_speedtest_upload",
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda st: st.upload_mbps,
+    ),
+    GatewayWanSpeedtestSensorDescription(
+        key="speedtest_ping",
+        translation_key="wan_speedtest_ping",
+        native_unit_of_measurement=UnitOfTime.MILLISECONDS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda st: st.ping_ms,
+    ),
+    GatewayWanSpeedtestSensorDescription(
+        key="speedtest_last_run",
+        translation_key="wan_speedtest_last_run",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda st: st.last_run,
+    ),
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -398,6 +440,7 @@ async def async_setup_entry(
     """Set up UniFi Gateway sensors from a config entry."""
     coordinator = entry.runtime_data.coordinator
     dashboard = coordinator.capabilities.dashboard
+    speedtest_history = coordinator.capabilities.speedtest_history
     async_add_entities(
         GatewaySensor(coordinator, d)
         for d in SENSORS
@@ -410,6 +453,10 @@ async def async_setup_entry(
         if dashboard:
             entities += [
                 GatewayWanQualitySensor(coordinator, wan_id, d) for d in WAN_QUALITY_SENSORS
+            ]
+        if speedtest_history:
+            entities += [
+                GatewayWanSpeedtestSensor(coordinator, wan_id, d) for d in WAN_SPEEDTEST_SENSORS
             ]
         return entities
 
@@ -489,6 +536,30 @@ class GatewayWanQualitySensor(GatewayWanEntity, SensorEntity):
         dashboard = self.coordinator.data.dashboard
         quality = dashboard.wan_quality.get(self._wan_id) if dashboard else None
         return self.entity_description.value_fn(quality) if quality is not None else None
+
+
+class GatewayWanSpeedtestSensor(GatewayWanEntity, SensorEntity):
+    """Per-WAN speedtest metric from the v2 speedtest history."""
+
+    entity_description: GatewayWanSpeedtestSensorDescription
+
+    def __init__(
+        self,
+        coordinator: GatewayDataUpdateCoordinator,
+        wan_id: str,
+        description: GatewayWanSpeedtestSensorDescription,
+    ) -> None:
+        super().__init__(coordinator, wan_id, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> StateType | datetime:
+        history = self.coordinator.data.speedtest_history
+        wan = self.wan
+        if history is None or wan is None:
+            return None
+        result = history.for_wan(wan)
+        return self.entity_description.value_fn(result) if result is not None else None
 
 
 class GatewayTemperatureSensor(GatewayEntity, SensorEntity):

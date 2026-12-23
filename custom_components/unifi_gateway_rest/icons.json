@@ -40,7 +40,11 @@
       "wan_uptime": { "default": "mdi:timer-outline" },
       "wan_media": { "default": "mdi:ethernet-cable" },
       "wan_total_rx": { "default": "mdi:download" },
-      "wan_total_tx": { "default": "mdi:upload" }
+      "wan_total_tx": { "default": "mdi:upload" },
+      "wan_speedtest_download": { "default": "mdi:download-network" },
+      "wan_speedtest_upload": { "default": "mdi:upload-network" },
+      "wan_speedtest_ping": { "default": "mdi:timer-sand" },
+      "wan_speedtest_last_run": { "default": "mdi:speedometer" }
     },
     "binary_sensor": {
       "internet": { "default": "mdi:web" },

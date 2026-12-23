@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from aiounifigw.models import Dashboard, Device, Health, SysInfo, SystemIdentity
+from aiounifigw.models import Dashboard, Device, Health, SpeedtestHistory, SysInfo, SystemIdentity
 
 _FX = Path(__file__).parent / "fixtures" / "network_11"
 
@@ -156,3 +156,17 @@ def test_console_backup_from_the_session_payload() -> None:
     )
     assert (backup.local_retention, backup.destinations) == (5, ("local",))
     assert SystemIdentity.from_api(_load("api_system.json")).backup is None
+
+
+def test_speedtest_history_per_wan(device: Device) -> None:
+    """Network 11 serves per-WAN speedtest history from v2 ``/speedtest``."""
+    history = SpeedtestHistory.from_api(_load("speedtest.json"))
+    primary, backup = device.wans
+    w1 = history.for_wan(primary)
+    w2 = history.for_wan(backup)
+    assert w1 is not None
+    assert (w1.download_mbps, w1.upload_mbps, w1.ping_ms) == (1150.5, 560.0, 24)
+    assert w1.last_run == datetime.fromtimestamp(1795000000, UTC)
+    assert w2 is not None
+    assert (w2.download_mbps, w2.upload_mbps, w2.ping_ms) == (400.0, 40.0, 22)
+    assert w2.last_run == datetime.fromtimestamp(1795000080, UTC)

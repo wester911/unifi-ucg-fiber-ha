@@ -37,6 +37,11 @@ PATH_DASHBOARD: Final = (
     "?historySeconds={window}&widgets=wan_activity,cybersecure"
 )
 
+# UniFi Network application v2 API: per-WAN speedtest history. Returns every
+# retained run tagged with its WAN group / interface, unlike /stat/health which
+# carries only the single latest run across all uplinks.
+PATH_SPEEDTEST: Final = "/proxy/network/v2/api/site/{site}/speedtest"
+
 # UniFi Network application v2 API: the system log. Searched with a POST whose
 # body is the query (time window, page, categories); it changes nothing.
 PATH_SYSTEM_LOG: Final = "/proxy/network/v2/api/site/{site}/system-log/all"

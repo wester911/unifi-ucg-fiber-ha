@@ -13,6 +13,7 @@ from .const import (
     DEFAULT_TIMEOUT,
     GATEWAY_TYPES,
     PATH_DASHBOARD,
+    PATH_SPEEDTEST,
     PATH_STAT_DEVICE,
     PATH_STAT_HEALTH,
     PATH_STAT_SYSINFO,
@@ -21,7 +22,15 @@ from .const import (
     SYSTEM_LOG_CATEGORIES,
 )
 from .exceptions import GwApiError
-from .models import DASHBOARD_WINDOW_S, Dashboard, Device, Health, SysInfo, SystemIdentity
+from .models import (
+    DASHBOARD_WINDOW_S,
+    Dashboard,
+    Device,
+    Health,
+    SpeedtestHistory,
+    SysInfo,
+    SystemIdentity,
+)
 from .system_log import MAX_PAGES, PAGE_SIZE, SystemLog
 from .transport import GatewayTransport
 
@@ -117,6 +126,11 @@ class GatewayClient:
         """Per-WAN link quality and threat detection from the v2 site dashboard."""
         path = PATH_DASHBOARD.format(site=self._site, window=DASHBOARD_WINDOW_S)
         return Dashboard.from_api(await self._transport.get_json(path))
+
+    async def get_speedtest_history(self) -> SpeedtestHistory:
+        """Per-WAN speedtest history from the v2 ``/speedtest`` endpoint."""
+        path = PATH_SPEEDTEST.format(site=self._site)
+        return SpeedtestHistory.from_api(await self._transport.get_json(path))
 
     async def get_system_log(self, start_ms: int, end_ms: int, *, page: int = 0) -> SystemLog:
         """One page (newest first) of the gateway categories' system log in a time window.

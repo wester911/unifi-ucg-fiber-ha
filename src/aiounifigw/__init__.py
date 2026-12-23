@@ -23,6 +23,7 @@ from .models import (
     Isp,
     SfpPort,
     Speedtest,
+    SpeedtestHistory,
     StorageVolume,
     SysInfo,
     SystemIdentity,
@@ -31,6 +32,7 @@ from .models import (
     Vpn,
     Wan,
     WanQuality,
+    WanSpeedtest,
 )
 from .system_log import SystemLog, SystemLogCursor, SystemLogEntry
 from .tls import (
@@ -66,6 +68,7 @@ __all__ = [
     "SessionAuth",
     "SfpPort",
     "Speedtest",
+    "SpeedtestHistory",
     "StorageVolume",
     "SysInfo",
     "SystemIdentity",
@@ -78,6 +81,7 @@ __all__ = [
     "Vpn",
     "Wan",
     "WanQuality",
+    "WanSpeedtest",
     "async_probe_fingerprint",
     "format_fingerprint",
     "parse_fingerprint",

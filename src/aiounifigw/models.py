@@ -705,3 +705,122 @@ class Dashboard:
             wan_quality=quality,
             threat_detection=ThreatDetection.from_api(cyber) if isinstance(cyber, dict) else None,
         )
+
+
+def _first_present(d: dict[str, Any], keys: tuple[str, ...]) -> Any:
+    """Return the first non-None value present under *keys*."""
+    for key in keys:
+        if key in d and d[key] is not None:
+            return d[key]
+    return None
+
+
+def _norm_wan_id(value: Any) -> str:
+    """Normalize a WAN group label to ``Device.wans`` ids (``WAN``, ``WAN2``, ...)."""
+    if not isinstance(value, str):
+        return ""
+    raw = value.strip().upper()
+    if raw in {"WAN", "WAN1"}:
+        return "WAN"
+    if raw.startswith("WAN") and raw[3:].isdigit():
+        return f"WAN{int(raw[3:])}"
+    return raw
+
+
+def _parse_speedtest_ts(value: Any) -> datetime | None:
+    """Parse a speedtest timestamp in epoch milliseconds or epoch seconds."""
+    num = _i(value)
+    if not num or num < 0:
+        return None
+    if num >= 10_000_000_000:
+        return _epoch_ms(num)
+    return _epoch(num)
+
+
+def _extract_speedtest_rows(data: Any) -> list[dict[str, Any]]:
+    """Unwrap the v2 ``/speedtest`` response across UniFi Network shapes.
+
+    Observed shapes: ``{"data": [...]}``, ``[{"data": [...]}]`` (Network 11),
+    or a bare list of speedtest records.
+    """
+    rows: Any = None
+    if isinstance(data, dict):
+        rows = data.get("data")
+    elif isinstance(data, list):
+        if len(data) == 1 and isinstance(data[0], dict) and isinstance(data[0].get("data"), list):
+            rows = data[0]["data"]
+        else:
+            rows = data
+    if not isinstance(rows, list):
+        return []
+    return [row for row in rows if isinstance(row, dict)]
+
+
+@dataclass(frozen=True, slots=True)
+class WanSpeedtest:
+    """Latest ISP speedtest result for a single WAN uplink (v2 ``/speedtest``)."""
+
+    download_mbps: float | None
+    upload_mbps: float | None
+    ping_ms: int | None
+    last_run: datetime | None
+    interface_name: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class SpeedtestHistory:
+    """Per-WAN speedtest results from UniFi Network v2 ``/speedtest``."""
+
+    by_wan: dict[str, WanSpeedtest]  # keyed by WAN id ("WAN", "WAN2", ...)
+    by_ifname: dict[str, WanSpeedtest]  # keyed by interface name ("eth6", "eth4", ...)
+
+    def for_wan(self, wan: Wan) -> WanSpeedtest | None:
+        """Return the latest speedtest for *wan*, matched by id then interface name."""
+        result = self.by_wan.get(wan.id)
+        if result is not None:
+            return result
+        return self.by_ifname.get(wan.ifname) if wan.ifname else None
+
+    @classmethod
+    def from_api(cls, data: Any) -> SpeedtestHistory:
+        rows = _extract_speedtest_rows(data)
+        parsed: list[tuple[float, str, str, WanSpeedtest]] = []
+        for row in rows:
+            wan_id = _norm_wan_id(_first_present(row, ("wan_networkgroup", "wan_group")))
+            ifname = _s(_first_present(row, ("interface_name", "interface", "ifname"))).strip()
+            if not wan_id and not ifname:
+                continue
+            down = _fo(
+                _first_present(row, ("download_mbps", "xput_download", "xput_down", "download"))
+            )
+            up = _fo(_first_present(row, ("upload_mbps", "xput_upload", "xput_up", "upload")))
+            ping = _i(_first_present(row, ("latency_ms", "speedtest_ping", "latency")))
+            last_run = _parse_speedtest_ts(_first_present(row, ("time", "timestamp", "rundate")))
+            if down is None and up is None:
+                continue
+            if last_run is None and (down or 0.0) == 0.0 and (up or 0.0) == 0.0:
+                continue
+            order_key = last_run.timestamp() if last_run is not None else 0.0
+            parsed.append(
+                (
+                    order_key,
+                    wan_id,
+                    ifname,
+                    WanSpeedtest(
+                        download_mbps=down,
+                        upload_mbps=up,
+                        ping_ms=ping,
+                        last_run=last_run,
+                        interface_name=ifname,
+                    ),
+                )
+            )
+        parsed.sort(key=lambda item: item[0])
+        by_wan: dict[str, WanSpeedtest] = {}
+        by_ifname: dict[str, WanSpeedtest] = {}
+        for _, wan_id, ifname, result in parsed:
+            if wan_id:
+                by_wan[wan_id] = result
+            if ifname:
+                by_ifname[ifname] = result
+        return cls(by_wan=by_wan, by_ifname=by_ifname)

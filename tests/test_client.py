@@ -78,6 +78,31 @@ async def test_custom_site_in_path(stat_device: dict[str, Any]) -> None:
     assert device.model == "UDMA6A8"
 
 
+async def test_get_speedtest_history() -> None:
+    s = FakeSession()
+    s.add(
+        "GET",
+        f"{BASE}/proxy/network/v2/api/site/default/speedtest",
+        payload=[
+            {
+                "data": [
+                    {
+                        "wan_networkgroup": "WAN",
+                        "interface_name": "eth6",
+                        "download_mbps": 1150.5,
+                        "upload_mbps": 560.0,
+                        "latency_ms": 24.0,
+                        "time": 1795000000000,
+                    }
+                ]
+            }
+        ],
+    )
+    history = await _client(s).get_speedtest_history()
+    assert history.by_wan["WAN"].download_mbps == 1150.5
+    assert history.by_ifname["eth6"].upload_mbps == 560.0
+
+
 async def test_close_is_noop() -> None:
     client = _client(FakeSession())
     await client.close()

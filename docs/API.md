@@ -116,6 +116,27 @@ The newest interval is reported while it is still filling; the last interval
 that had ended by `end_timestamp` is used. `threats` and `scanned_bytes` are
 totals over the requested window.
 
+## `GET /proxy/network/v2/api/site/{site}/speedtest` — per-WAN speedtest history
+
+Optional v2 endpoint carrying the retained history of ISP speedtests across all
+WAN uplinks (unlike `/stat/health`, which keeps only the single latest run).
+Probed at setup; a `404` or `403` skips the per-WAN speedtest sensors while
+keeping the existing gateway-level speedtest sensors intact.
+
+| Field | Used for |
+|---|---|
+| `wan_networkgroup` (or `wan_group`) | logical WAN id (`WAN`, `WAN2`, …) |
+| `interface_name` (or `interface` / `ifname`) | fallback match against `wanN.ifname` when `wan_networkgroup` is absent |
+| `download_mbps` (`xput_download` / `xput_down`) | per-WAN speedtest download (Mbit/s) |
+| `upload_mbps` (`xput_upload` / `xput_up`) | per-WAN speedtest upload (Mbit/s) |
+| `latency_ms` (`latency` / `speedtest_ping`) | per-WAN speedtest ping (ms) |
+| `time` (`timestamp` / `rundate`) | run timestamp (epoch ms or s) |
+
+Records are sorted oldest-first so the newest run for each WAN wins. The
+coordinator reads this endpoint at setup, immediately whenever the gateway
+reports a new speedtest (`speedtest_last_run` or `speedtest_ifname` changes),
+and otherwise at most once every ten minutes.
+
 ## `POST /proxy/network/v2/api/site/{site}/system-log/all` — system log (read query)
 
 A search, not a change: the body is the query. Sent as

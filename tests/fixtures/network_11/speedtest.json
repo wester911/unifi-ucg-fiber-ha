@@ -1,0 +1,30 @@
+[
+  {
+    "data": [
+      {
+        "download_mbps": 900.0,
+        "interface_name": "eth6",
+        "latency_ms": 20.0,
+        "time": 1794913600000,
+        "upload_mbps": 450.0,
+        "wan_networkgroup": "WAN"
+      },
+      {
+        "download_mbps": 1150.5,
+        "interface_name": "eth6",
+        "latency_ms": 24.0,
+        "time": 1795000000000,
+        "upload_mbps": 560.0,
+        "wan_networkgroup": "WAN"
+      },
+      {
+        "download_mbps": 400.0,
+        "interface_name": "eth3",
+        "latency_ms": 22.0,
+        "time": 1795000080000,
+        "upload_mbps": 40.0,
+        "wan_networkgroup": "WAN2"
+      }
+    ]
+  }
+]

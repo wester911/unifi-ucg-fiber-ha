@@ -15,6 +15,7 @@ from custom_components.unifi_gateway_rest.aiounifigw import (
     Device,
     GatewayClient,
     Health,
+    SpeedtestHistory,
     SysInfo,
     SystemIdentity,
     SystemLog,
@@ -132,6 +133,7 @@ def gateway_models() -> dict[str, Any]:
         "sysinfo": SysInfo.from_api(_load("stat_sysinfo.json")["data"]),
         "identity": SystemIdentity.from_api(_load("api_system.json")),
         "dashboard": Dashboard.from_api(_load("network_11/aggregated_dashboard.json")),
+        "speedtest_history": SpeedtestHistory.from_api(_load("network_11/speedtest.json")),
     }
 
 
@@ -150,6 +152,7 @@ def mock_client(gateway_models: dict[str, Any]) -> AsyncMock:
     client.get_health = AsyncMock(return_value=gateway_models["health"])
     client.get_sysinfo = AsyncMock(return_value=gateway_models["sysinfo"])
     client.get_dashboard = AsyncMock(return_value=gateway_models["dashboard"])
+    client.get_speedtest_history = AsyncMock(return_value=gateway_models["speedtest_history"])
     client.get_system_log = AsyncMock(return_value=SystemLog(entries=(), total=0))
     client.get_system_log_window = AsyncMock(return_value=SystemLog(entries=(), total=0))
     client.close = AsyncMock(return_value=None)

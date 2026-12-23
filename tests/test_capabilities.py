@@ -17,6 +17,7 @@ DASHBOARD = (
     "https://gw.local/proxy/network/v2/api/site/default/aggregated-dashboard"
     "?historySeconds=3600&widgets=wan_activity,cybersecure"
 )
+SPEEDTEST = "https://gw.local/proxy/network/v2/api/site/default/speedtest"
 
 
 def _client(session: FakeSession) -> GatewayClient:
@@ -31,10 +32,18 @@ async def test_probe_all_reachable(
     s.add("GET", f"{BASE}/stat/health", payload=stat_health)
     s.add("GET", f"{BASE}/stat/sysinfo", payload=stat_sysinfo)
     s.add("GET", DASHBOARD, payload={"wan_activity": {}, "cybersecure": {}})
+    s.add("GET", SPEEDTEST, payload={"data": []})
     s.add("POST", SYSTEM_LOG, payload={"data": []})
     s.add("GET", SYSTEM, payload={"mac": "aa:bb:cc:00:11:22", "backupSchedule": {}})
     caps = await probe(_client(s))
-    assert caps.device and caps.health and caps.sysinfo and caps.dashboard and caps.system_log
+    assert (
+        caps.device
+        and caps.health
+        and caps.sysinfo
+        and caps.dashboard
+        and caps.speedtest_history
+        and caps.system_log
+    )
     assert caps.console_backup
 
 
@@ -46,6 +55,7 @@ async def test_probe_marks_forbidden_endpoint(
     s.add("GET", f"{BASE}/stat/health", status=403)  # scope denial
     s.add("GET", f"{BASE}/stat/sysinfo", payload=stat_sysinfo)
     s.add("GET", DASHBOARD, status=403)
+    s.add("GET", SPEEDTEST, status=404)
     s.add("POST", SYSTEM_LOG, status=404)
     s.add("GET", SYSTEM, payload={"mac": "aa:bb:cc:00:11:22"})  # an API key's short payload
     caps = await probe(_client(s))
@@ -53,6 +63,7 @@ async def test_probe_marks_forbidden_endpoint(
     assert caps.health is False
     assert caps.sysinfo is True
     assert caps.dashboard is False
+    assert caps.speedtest_history is False
     assert caps.system_log is False
     assert caps.console_backup is False
 
@@ -68,9 +79,11 @@ async def _probe_with_dashboard_status(
     s.add("GET", f"{BASE}/stat/health", payload=stat_health)
     s.add("GET", f"{BASE}/stat/sysinfo", payload=stat_sysinfo)
     s.add("GET", DASHBOARD, status=status)
+    s.add("GET", SPEEDTEST, status=status)
     s.add("POST", SYSTEM_LOG, status=status)
     s.add("GET", SYSTEM, status=status)
     caps = await probe(_client(s))
+    assert caps.speedtest_history is caps.dashboard
     assert caps.system_log is caps.dashboard
     assert caps.console_backup is caps.dashboard
     return caps.dashboard
